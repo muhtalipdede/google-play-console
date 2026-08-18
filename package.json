@@ -1,0 +1,11 @@
+{
+  "name": "google-play-console",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "play:console": "npx --yes tsx scripts/play/console-fill.ts"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.1"
+  }
+}

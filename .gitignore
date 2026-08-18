@@ -1,0 +1,4 @@
+node_modules/
+store/play/
+.playwright/
+.DS_Store
