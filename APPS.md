@@ -36,6 +36,7 @@ Geliştirici profili (`PROFILE.md`) tüm uygulamalar için ortaktır. Bu dosya h
 |----------|--------|----------|--------|------------|
 | Walk | `com.muhtalipdede.walk` | Health & Fitness | `walk-app/` | `walk-app/docs/store/` |
 | Quran Companion | `com.muhtalipdede.qurancompanion` | Books & Reference | `quran-app/` | `quran-app/docs/store/PLAY_CONSOLE.md` |
+| Don't Blink | `com.muhtalipdede.dontblink` | Games / Casual | `dont-blink-game-app/` | `dont-blink-game-app/docs/store/` |
 
 ---
 

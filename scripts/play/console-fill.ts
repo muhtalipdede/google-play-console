@@ -137,13 +137,25 @@ async function chooseYesNo(page: Page, yes: boolean): Promise<boolean> {
 
 async function fillInput(page: Page, value: string, names: string[]): Promise<boolean> {
   for (const name of names) {
-    const byLabel = page.getByLabel(name, { exact: false });
-    if (await visible(byLabel)) {
-      await byLabel.first().fill(value);
+    const byRole = page.getByRole('textbox', { name: new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') });
+    if (await visible(byRole)) {
+      await byRole.first().fill(value);
       return true;
     }
+    const byLabel = page.getByLabel(name, { exact: false });
+    const n = await byLabel.count();
+    for (let i = 0; i < n; i++) {
+      const el = byLabel.nth(i);
+      if (!(await visible(el))) continue;
+      const tag = await el.evaluate((node) => node.tagName.toLowerCase());
+      if (tag === 'a' || tag === 'button') continue;
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+        await el.fill(value);
+        return true;
+      }
+    }
   }
-  const box = page.locator('input[type="url"], input[type="email"], input[type="text"], textarea').last();
+  const box = page.locator('input[type="url"], input[type="email"], input[type="text"], textarea').first();
   if (await visible(box)) {
     await box.fill(value);
     return true;
@@ -375,7 +387,12 @@ async function fillPrivacy(page: Page, a: PlayConsoleAnswers) {
   const opened = await cardAction(page, ['Privacy policy', 'Gizlilik politikası']);
   if (opened === 'skip') return;
   if (opened === 'missing') log('privacy card not found — trying anyway');
-  await fillInput(page, a.privacyUrl, ['Privacy policy URL', 'Privacy policy', 'Gizlilik politikası']);
+  const filled = await fillInput(page, a.privacyUrl, [
+    'Privacy policy URL',
+    'Gizlilik politikası URL',
+    'Website',
+  ]);
+  if (!filled) throw new Error(`Could not find a privacy URL field. Paste: ${a.privacyUrl}`);
   await clickSubmit(page);
   await page.waitForTimeout(800);
   await shot(page, 'privacy');
