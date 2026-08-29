@@ -37,6 +37,9 @@ Geliştirici profili (`PROFILE.md`) tüm uygulamalar için ortaktır. Bu dosya h
 | Walk | `com.muhtalipdede.walk` | Health & Fitness | `walk-app/` | `walk-app/docs/store/` |
 | Quran Companion | `com.muhtalipdede.qurancompanion` | Books & Reference | `quran-app/` | `quran-app/docs/store/PLAY_CONSOLE.md` |
 | Don't Blink | `com.muhtalipdede.dontblink` | Games / Casual | `dont-blink-game-app/` | `dont-blink-game-app/docs/store/` |
+| Merge Colors | `com.muhtalipdede.mergecolors` | Games / Puzzle | `merge-colors-app/` | `merge-colors-app/docs/store/` |
+
+Console app id: `4973440454306079306` (dashboard). Status: Play hazırlığı (draft).
 
 ---
 
