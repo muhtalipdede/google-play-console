@@ -16,7 +16,8 @@ Son kontrol: **28 Kasım 2026**. Play sürümleri Play Developer API'nin product
 | Play iç test | 1 | Pop Cascade |
 | App Store'da yayında | 4 | Don't Blink, Merge Colors, Cargo Jam, Merge Guardians |
 | App Store'da incelemede | 3 | Harbor Stack, Metro Control, Legends of the Steppe |
-| Play'de yayında değil | 6 | Brain Dump, Spinout, Pulse, Stick, Still, Lane Lift |
+| Play'de yayında değil | 7 | My Body, Lane Lift, Brain Dump, Pulse, Spinout, Stick, Still |
+| Başka geliştirici hesabı | 1 | Reisi Seviyorum |
 | Emekli (SF Tech dönemi) | 4 | Aero Clock, List Gen, Get Together, Petimle (draft) |
 
 ---
@@ -43,12 +44,23 @@ Son kontrol: **28 Kasım 2026**. Play sürümleri Play Developer API'nin product
 
 | Uygulama | Paket | Klasör | Durum |
 |----------|-------|--------|-------|
+| My Body | `com.muhtalipdede.mybody` | `my-body/` | Geliştirmede: Expo MVP 0.1.0 (son commit 11 Ekim 2026), Play uygulaması oluşturulmadı, iOS yok |
 | Lane Lift | `com.muhtalipdede.lanelift` | `lane-lift/` | Mağaza sayfası yok |
 | Brain Dump | `com.muhtalipdede.braindump` | bu repoda yok | Mağaza sayfası yok |
 | Pulse | `com.muhtalipdede.pulse` | bu repoda yok | Mağaza sayfası yok |
 | Spinout | `com.muhtalipdede.spinout` | bu repoda yok | Park edildi |
 | Stick | `com.muhtalipdede.stick` | bu repoda yok | Park edildi |
 | Still | `com.muhtalipdede.still` | bu repoda yok | Park edildi |
+
+---
+
+## Başka geliştirici hesabı
+
+Bu hesapta yayınlanmayacak; burada yalnızca klasör karışmasın diye listeleniyor.
+
+| Uygulama | Paket | Klasör | Durum |
+|----------|-------|--------|-------|
+| Reisi Seviyorum | `com.reisiseviyorum.app` | `reisi-seviyorum-app/` (mobil + admin + landing + Supabase) | Ayrı Play/Apple hesabı için planlandı (`docs/STORE-DEVELOPER-ACCOUNTS.md`); 28 Kasım 2026'da iki mağazada da yok. Son commit 20 Eylül 2026 |
 
 ---
 
