@@ -142,6 +142,11 @@ async function fillInput(page: Page, value: string, names: string[]): Promise<bo
       await byRole.first().fill(value);
       return true;
     }
+    const byPlaceholder = page.getByPlaceholder(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+    if (await visible(byPlaceholder)) {
+      await byPlaceholder.first().fill(value);
+      return true;
+    }
     const byLabel = page.getByLabel(name, { exact: false });
     const n = await byLabel.count();
     for (let i = 0; i < n; i++) {
@@ -174,9 +179,17 @@ async function cardAction(page: Page, heading: string[]): Promise<'skip' | 'open
       log(`skip ${h} (already completed)`);
       return 'skip';
     }
-    const start = scope.getByRole('button', { name: /^(start|manage|başla|yönet|edit|düzenle)$/i }).first();
+    const start = scope.getByRole('button', {
+      name: /^(start|manage|başla|yönet|edit|düzenle|start declaration|start questionnaire|beyan başlat|ankete başla)$/i,
+    }).first();
     if (await visible(start)) {
       await start.click();
+      await page.waitForTimeout(800);
+      return 'opened';
+    }
+    const decl = scope.getByRole('button', { name: /declaration|questionnaire|beyan|anket|start|başla|manage|yönet/i }).first();
+    if (await visible(decl)) {
+      await decl.click();
       await page.waitForTimeout(800);
       return 'opened';
     }
@@ -259,8 +272,18 @@ function appIdFromUrl(page: Page): string | undefined {
   return page.url().match(/\/app\/(\d+)/)?.[1];
 }
 
-function appContentUrl(page: Page, developerId: string, appId: string): string {
-  return `https://play.google.com/console/u/${consoleUnit(page)}/developers/${developerId}/app/${appId}/app-content?hl=en`;
+function appContentUrl(page: Page, developerId: string, appId: string, path = 'overview'): string {
+  const unit = consoleUnit(page);
+  return `https://play.google.com/console/u/${unit}/developers/${developerId}/app/${appId}/app-content/${path}?hl=en`;
+}
+
+async function gotoAppContentPath(page: Page, a: PlayConsoleAnswers, path: string) {
+  const appId = a.appId || appIdFromUrl(page);
+  if (!appId) return false;
+  await gotoWithRetry(page, appContentUrl(page, a.developerId, appId, path));
+  await page.waitForTimeout(1200);
+  await dismiss(page);
+  return true;
 }
 
 async function dumpAppList(page: Page) {
@@ -384,22 +407,45 @@ async function openAppContent(page: Page, a: PlayConsoleAnswers) {
 }
 
 async function fillPrivacy(page: Page, a: PlayConsoleAnswers) {
-  const opened = await cardAction(page, ['Privacy policy', 'Gizlilik politikası']);
-  if (opened === 'skip') return;
-  if (opened === 'missing') log('privacy card not found — trying anyway');
+  const appId = a.appId || appIdFromUrl(page);
+  if (appId) {
+    const unit = consoleUnit(page);
+    const direct = `https://play.google.com/console/u/${unit}/developers/${a.developerId}/app/${appId}/app-content/privacy-policy?hl=en`;
+    await gotoWithRetry(page, direct);
+    await page.waitForTimeout(1500);
+    await dismiss(page);
+  } else {
+    const opened = await cardAction(page, ['Privacy policy', 'Gizlilik politikası']);
+    if (opened === 'skip') return;
+    if (opened === 'missing') {
+      // Overview cards often use "Start declaration" — try a loose click.
+      const loose = await clickFirst(page, ['Start declaration', 'Beyan başlat', 'Privacy policy', 'Gizlilik politikası']);
+      if (!loose) log('privacy card not found — trying anyway');
+      await page.waitForTimeout(1000);
+    }
+  }
   const filled = await fillInput(page, a.privacyUrl, [
     'Privacy policy URL',
     'Gizlilik politikası URL',
+    'Privacy policy',
     'Website',
+    'URL',
   ]);
   if (!filled) throw new Error(`Could not find a privacy URL field. Paste: ${a.privacyUrl}`);
-  await clickSubmit(page);
+  const saved = await clickSubmit(page);
+  if (!saved) {
+    // Save often enables only after blur; try again.
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(300);
+    await clickSubmit(page);
+  }
   await page.waitForTimeout(800);
   await shot(page, 'privacy');
   log('privacy policy saved');
 }
 
 async function fillAds(page: Page, a: PlayConsoleAnswers) {
+  await gotoAppContentPath(page, a, 'ads');
   const opened = await cardAction(page, ['Ads', 'Reklamlar']);
   if (opened === 'skip') return;
   await chooseYesNo(page, a.ads);
@@ -409,14 +455,16 @@ async function fillAds(page: Page, a: PlayConsoleAnswers) {
   log('ads saved');
 }
 
-async function fillAppAccess(page: Page) {
-  const opened = await cardAction(page, ['App access', 'Uygulama erişimi']);
+async function fillAppAccess(page: Page, a: PlayConsoleAnswers) {
+  await gotoAppContentPath(page, a, 'app-access');
+  const opened = await cardAction(page, ['App access', 'Uygulama erişimi', 'Sign in details']);
   if (opened === 'skip') return;
   const allAvailable =
     (await clickFirst(page, [
       'All functionality is available without any access restrictions',
       'All of my app’s functionality is available without special access',
       'No, all functionality is available',
+      'All users will be able to understand and access my app’s full functionality',
     ])) || (await chooseYesNo(page, false));
   if (!allAvailable) log('app access: pick “no restricted access” if the script missed it');
   await clickSubmit(page);
@@ -432,6 +480,7 @@ function iarcShouldYes(question: string): boolean {
 }
 
 async function fillIarc(page: Page, a: PlayConsoleAnswers) {
+  await gotoAppContentPath(page, a, 'content-rating');
   const opened = await cardAction(page, ['Content ratings', 'İçerik derecelendirmeleri', 'Content rating']);
   if (opened === 'skip') return;
   await clickFirst(page, ['Start questionnaire', 'Start', 'Ankete başla', 'Başla']);
@@ -469,6 +518,7 @@ async function fillIarc(page: Page, a: PlayConsoleAnswers) {
 }
 
 async function fillAudience(page: Page, a: PlayConsoleAnswers) {
+  await gotoAppContentPath(page, a, 'target-audience-content');
   const opened = await cardAction(page, ['Target audience and content', 'Hedef kitle ve içerik', 'Target audience']);
   if (opened === 'skip') return;
   await chooseYesNo(page, a.designedForChildren);
@@ -513,10 +563,7 @@ async function fillAudience(page: Page, a: PlayConsoleAnswers) {
 async function fillYesNoCard(page: Page, headings: string[], yes: boolean, shotName: string) {
   const opened = await cardAction(page, headings);
   if (opened === 'skip') return;
-  if (opened === 'missing') {
-    log(`${shotName}: card not found`);
-    return;
-  }
+  // When we already navigated to the form URL, heading card may be absent — still answer.
   await chooseYesNo(page, yes);
   await clickSubmit(page);
   await page.waitForTimeout(600);
@@ -525,9 +572,12 @@ async function fillYesNoCard(page: Page, headings: string[], yes: boolean, shotN
 }
 
 async function fillHealth(page: Page, a: PlayConsoleAnswers) {
+  await gotoAppContentPath(page, a, 'health');
   const opened = await cardAction(page, ['Health', 'Sağlık']);
   if (opened === 'skip') return;
-  if (opened === 'missing') return;
+  if (opened === 'missing') {
+    // Already on direct path — continue
+  }
   await chooseYesNo(page, a.medicalDevice);
   await clickNext(page);
   await chooseYesNo(page, a.medicalAdvice);
@@ -549,6 +599,7 @@ async function expandAndCheck(page: Page, group: string, type: string) {
 }
 
 async function fillDataSafety(page: Page, a: PlayConsoleAnswers) {
+  await gotoAppContentPath(page, a, 'data-safety');
   const opened = await cardAction(page, ['Data safety', 'Veri güvenliği']);
   if (opened === 'skip') return;
   await chooseYesNo(page, a.dataSafety.collectsOrShares);
@@ -604,18 +655,33 @@ async function fillDataSafety(page: Page, a: PlayConsoleAnswers) {
 }
 
 async function backToHub(page: Page, a: PlayConsoleAnswers) {
-  if (/app-content/.test(page.url()) && /\/app\/\d+/.test(page.url())) return;
-  await clickFirst(page, ['App content', 'Uygulama içeriği'], 'link');
-  if (/\/app\/\d+/.test(page.url()) && !/app-list/.test(page.url())) return;
   const id = appIdFromUrl(page) ?? a.appId;
   if (id) {
-    await gotoWithRetry(
-      page,
-      `https://play.google.com/console/u/${consoleUnit(page)}/developers/${a.developerId}/app/${id}/app-dashboard`,
-    );
-    await clickFirst(page, ['Policy', 'Politika'], 'link');
-    await clickFirst(page, ['App content', 'Uygulama içeriği'], 'link');
+    await gotoWithRetry(page, appContentUrl(page, a.developerId, id, 'overview'));
+    await page.waitForTimeout(800);
+    return;
   }
+  await clickFirst(page, ['App content', 'Uygulama içeriği'], 'link');
+}
+
+async function fillStoreSettings(page: Page, a: PlayConsoleAnswers) {
+  const id = a.appId || appIdFromUrl(page);
+  if (!id) return;
+  const unit = consoleUnit(page);
+  await gotoWithRetry(
+    page,
+    `https://play.google.com/console/u/${unit}/developers/${a.developerId}/app/${id}/store-settings?hl=en`,
+  );
+  await page.waitForTimeout(1500);
+  await clickFirst(page, ['Game', 'Oyun']);
+  await page.waitForTimeout(400);
+  await clickFirst(page, ['Puzzle', 'Bulmaca']);
+  await fillInput(page, a.contactEmail, ['Email', 'E-mail', 'E-posta', 'Support email']);
+  await fillInput(page, 'https://muhtalipdede.github.io', ['Website', 'Web sitesi', 'Phone']);
+  await clickSubmit(page);
+  await page.waitForTimeout(800);
+  await shot(page, 'store-settings');
+  log('store settings saved (category/contact — verify in Console)');
 }
 
 async function runSection(id: string, fn: () => Promise<void>) {
@@ -687,21 +753,29 @@ async function main() {
     await backToHub(page, answers);
     await runSection('ads', () => fillAds(page, answers));
     await backToHub(page, answers);
-    await runSection('access', () => fillAppAccess(page));
+    await runSection('access', () => fillAppAccess(page, answers));
     await backToHub(page, answers);
     await runSection('iarc', () => fillIarc(page, answers));
     await backToHub(page, answers);
-    await runSection('news', () => fillYesNoCard(page, ['News apps', 'News', 'Haber'], answers.newsApp, 'news'));
+    await runSection('news', async () => {
+      await gotoAppContentPath(page, answers, 'news-app');
+      await fillYesNoCard(page, ['News apps', 'News', 'Haber'], answers.newsApp, 'news');
+    });
     await backToHub(page, answers);
-    await runSection('covid', () => fillYesNoCard(page, ['COVID-19', 'Covid'], answers.covidApp, 'covid'));
+    await runSection('covid', async () => {
+      await gotoAppContentPath(page, answers, 'covid-19-apps');
+      await fillYesNoCard(page, ['COVID-19', 'Covid'], answers.covidApp, 'covid');
+    });
     await backToHub(page, answers);
-    await runSection('government', () =>
-      fillYesNoCard(page, ['Government apps', 'Government', 'Devlet'], answers.governmentApp, 'government'),
-    );
+    await runSection('government', async () => {
+      await gotoAppContentPath(page, answers, 'government-apps');
+      await fillYesNoCard(page, ['Government apps', 'Government', 'Devlet'], answers.governmentApp, 'government');
+    });
     await backToHub(page, answers);
-    await runSection('financial', () =>
-      fillYesNoCard(page, ['Financial features', 'Financial', 'Finansal'], answers.financialFeatures, 'financial'),
-    );
+    await runSection('financial', async () => {
+      await gotoAppContentPath(page, answers, 'financial-features');
+      await fillYesNoCard(page, ['Financial features', 'Financial', 'Finansal'], answers.financialFeatures, 'financial');
+    });
     await backToHub(page, answers);
     await runSection('health', () => fillHealth(page, answers));
     await backToHub(page, answers);
@@ -709,9 +783,10 @@ async function main() {
     await backToHub(page, answers);
     await runSection('audience', () => fillAudience(page, answers));
     await backToHub(page, answers);
+    await runSection('store-settings', () => fillStoreSettings(page, answers));
     await shot(page, '99-done');
     log('Done. Confirm App content statuses in the Chrome window.');
-    log('Internal track stays draft — this script does not start a rollout.');
+    log('Then: Dashboard → finish checklist → Publishing overview → Send for review.');
   } catch (err) {
     const msg = err instanceof Error ? err.stack ?? err.message : String(err);
     log(`failed: ${msg}`);
