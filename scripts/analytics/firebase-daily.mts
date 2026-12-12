@@ -21,6 +21,7 @@ const APPS: Record<string, string> = {
   'com.muhtalipdede.mergecolors': 'Merge Colors',
   // GA stream names are the app display names; only the ones that differ need mapping.
   'Legends of the Steppe': 'Bozkır Efsaneleri',
+  'Bozkir Efsaneleri': 'Bozkır Efsaneleri',
   'Dont Blink': "Don't Blink",
 };
 
@@ -57,7 +58,15 @@ const tok = await token(KEY);
 const day = (s: string) => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
 const name = (id: string) => APPS[id] ?? id;
 
+// Automated store testing, not players: one device model (OnePlus, no country, not from Play) that
+// shows up in bursts around releases. It was 57% of "new users" from 28 Nov to 11 Dec 2026.
+const TEST_DEVICES = ['IN2025'];
+const dimensionFilter = {
+  notExpression: { filter: { fieldName: 'mobileDeviceModel', inListFilter: { values: TEST_DEVICES } } },
+};
+
 const main = await report(tok, {
+  dimensionFilter,
   dateRanges: [{ startDate: START, endDate: END }],
   dimensions: [{ name: 'date' }, { name: 'streamName' }, { name: 'platform' }],
   metrics: [{ name: 'activeUsers' }, { name: 'newUsers' }, { name: 'sessions' }, { name: 'userEngagementDuration' }],
@@ -65,22 +74,27 @@ const main = await report(tok, {
 });
 
 // D1 retention: users whose first_open was day D and who were active on D+1, per stream.
-const coh = await report(tok, {
-  dimensions: [{ name: 'cohort' }, { name: 'cohortNthDay' }, { name: 'streamName' }],
-  metrics: [{ name: 'cohortActiveUsers' }],
-  cohortSpec: {
-    cohorts: (() => {
-      const out: { name: string; dimension: string; dateRange: { startDate: string; endDate: string } }[] = [];
-      const end = new Date(Date.now() - 2 * 86400000);
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(end.getTime() - i * 86400000).toISOString().slice(0, 10);
-        out.push({ name: d, dimension: 'firstSessionDate', dateRange: { startDate: d, endDate: d } });
-      }
-      return out;
-    })(),
-    cohortsRange: { granularity: 'DAILY', startOffset: 0, endOffset: 1 },
-  },
-});
+// Covers every day from START (or the last 7) up to two days ago; GA allows 12 cohorts per request.
+const DAY = 86400000;
+const lastCohort = Date.now() - 2 * DAY;
+const firstCohort = /^\d{4}-\d{2}-\d{2}$/.test(START) ? Date.parse(START) : lastCohort - 6 * DAY;
+const cohortDays: string[] = [];
+for (let t = firstCohort; t <= lastCohort; t += DAY) cohortDays.push(new Date(t).toISOString().slice(0, 10));
+const coh: Row[] = [];
+for (let i = 0; i < cohortDays.length; i += 12) {
+  coh.push(...(await report(tok, {
+    dimensionFilter,
+    dimensions: [{ name: 'cohort' }, { name: 'cohortNthDay' }, { name: 'streamName' }],
+    metrics: [{ name: 'cohortActiveUsers' }],
+    cohortSpec: {
+      cohorts: cohortDays.slice(i, i + 12).map((d) => ({
+        name: d, dimension: 'firstSessionDate', dateRange: { startDate: d, endDate: d },
+      })),
+      cohortsRange: { granularity: 'DAILY', startOffset: 0, endOffset: 1 },
+    },
+    limit: 10000,
+  })));
+}
 const d1 = new Map<string, number>();
 const base = new Map<string, number>();
 for (const r of coh) {
